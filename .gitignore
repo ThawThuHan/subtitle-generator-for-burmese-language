@@ -1,0 +1,7 @@
+/bin/
+*.part
+*.log
+/dist/
+# Local only: builds against the engine folder beside this one (see README, Building from source).
+/go.work
+/go.work.sum

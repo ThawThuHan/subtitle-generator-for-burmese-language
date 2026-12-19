@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MsixPackagingToolTemplate
+    xmlns="http://schemas.microsoft.com/msix/packaging/msixpackagingtool/template/2022">
+    <Settings
+        AllowTelemetry="false"
+        ApplyACLsToPackageFiles="true"
+        GenerateCommandLineFile="true"
+        AllowPromptForPassword="false">
+    </Settings>
+    <Installer
+        Path="ThawBurmeseSub"
+        Arguments=""
+        InstallLocation="C:\Program Files\Personal\ThawBurmeseSub">
+    </Installer>
+    <PackageInformation
+        PackageName="ThawBurmeseSub"
+        PackageDisplayName="ThawBurmeseSub"
+        PublisherName="CN=Personal"
+        PublisherDisplayName="Personal"
+        Version="0.1.0.0"
+        PackageDescription="English video to Burmese subtitles">
+        <Capabilities>
+            <Capability Name="runFullTrust" />
+            
+        </Capabilities>
+        <Applications>
+            <Application
+                Id="com.thawthuhan.thawburmesesub"
+                Description="English video to Burmese subtitles"
+                DisplayName="ThawBurmeseSub"
+                ExecutableName="ThawBurmeseSub"
+                EntryPoint="Windows.FullTrustApplication">
+                
+            </Application>
+        </Applications>
+        <Resources>
+            <Resource Language="en-us" />
+        </Resources>
+        <Dependencies>
+            <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+        </Dependencies>
+        <Properties>
+            <Framework>false</Framework>
+            <DisplayName>ThawBurmeseSub</DisplayName>
+            <PublisherDisplayName>Personal</PublisherDisplayName>
+            <Description>English video to Burmese subtitles</Description>
+            <Logo>Assets\AppIcon.png</Logo>
+        </Properties>
+    </PackageInformation>
+    <SaveLocation PackagePath="ThawBurmeseSub.msix" />
+    <PackageIntegrity>
+        <CertificatePath></CertificatePath>
+    </PackageIntegrity>
+</MsixPackagingToolTemplate>

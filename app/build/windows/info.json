@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "Personal",
+			"FileDescription": "English video to Burmese subtitles",
+			"LegalCopyright": "Personal use",
+			"ProductName": "ThawBurmeseSub",
+			"Comments": "Offline English to Burmese subtitle generator"
+		}
+	}
+}

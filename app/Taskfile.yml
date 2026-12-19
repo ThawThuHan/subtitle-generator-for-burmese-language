@@ -1,0 +1,41 @@
+version: '3'
+
+# Desktop app tasks (Wails v3). Run from this folder:
+#   wails3 task build     build bin/ThawBurmeseSub for this computer
+#   wails3 task run       build a dev .app and open it (macOS)
+#   wails3 dev            live-reload while editing the page or the Go code
+#   wails3 task package   .app bundle (macOS) or NSIS installer (Windows)
+# The Go code lives in the repository's single module (../go.mod).
+
+vars:
+  APP_NAME: "ThawBurmeseSub"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  GOOS: '{{.GOOS | default OS}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the application
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Packages a production build of the application
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    summary: Runs the application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  dev:
+    summary: Runs the application in development mode
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}

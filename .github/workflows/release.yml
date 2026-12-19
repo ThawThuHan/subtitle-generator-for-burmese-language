@@ -1,0 +1,281 @@
+name: Release
+
+# Pushing a version tag (git tag v0.2.0 && git push origin v0.2.0) builds the Mac DMG and the
+# Windows installer, each with ffmpeg, whisper-cli and llama-server inside, and publishes them
+# as a GitHub release. A tag with a suffix (v0.2.0-beta.1) makes a pre-release.
+# "Run workflow" on the Actions tab builds both without releasing; the files are on the run's page.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+# The engine (audio, speech recognition, translation, subtitles) is a private Go module. Go
+# fetches it straight from GitHub, not through the public module proxy, using the read-only
+# token in the ENGINE_TOKEN secret (each Go job's "Let Go fetch the engine" step).
+env:
+  GOPRIVATE: github.com/ThawThuHan/thawburmesesub-engine
+
+jobs:
+  # The programs bundled with the app (scripts/sidecars), checked by running them through the
+  # app's own code before anything is packaged.
+  sidecars-macos:
+    name: Bundled programs (Mac)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Let Go fetch the engine
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ secrets.ENGINE_TOKEN }}
+        run: |
+          [ -n "$ENGINE_TOKEN" ] || { echo "::error::The ENGINE_TOKEN secret is not set (a read-only token for the engine repo)"; exit 1; }
+          git config --global url."https://x-access-token:${ENGINE_TOKEN}@github.com/ThawThuHan/thawburmesesub-engine".insteadOf https://github.com/ThawThuHan/thawburmesesub-engine
+      - uses: actions/cache@v5
+        with:
+          path: dist/sidecars/cache
+          key: sidecars-macos-${{ hashFiles('scripts/sidecars/versions.sh', 'scripts/sidecars/smoke-test.sh') }}
+      - name: Build
+        run: scripts/sidecars/build-darwin.sh
+      - name: Smoke test
+        run: scripts/sidecars/smoke-test.sh dist/sidecars/darwin-arm64 --no-gpu
+      # tar keeps the libraries' symlinks and the programs' execute permission.
+      - name: Pack
+        run: tar -czf sidecars-darwin-arm64.tgz -C dist/sidecars darwin-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sidecars-darwin-arm64
+          path: sidecars-darwin-arm64.tgz
+          retention-days: 7
+
+  ffmpeg-windows:
+    name: ffmpeg for Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v5
+        with:
+          path: dist/sidecars/cache
+          key: sidecars-ffmpeg-${{ hashFiles('scripts/sidecars/versions.sh') }}
+      - name: Install mingw-w64
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64
+      - name: Build
+        run: scripts/sidecars/build-ffmpeg.sh windows-amd64 dist/sidecars/ffmpeg-windows-amd64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-windows-amd64
+          path: dist/sidecars/ffmpeg-windows-amd64
+          retention-days: 7
+
+  sidecars-windows:
+    name: Bundled programs (Windows)
+    needs: ffmpeg-windows
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Let Go fetch the engine
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ secrets.ENGINE_TOKEN }}
+        run: |
+          [ -n "$ENGINE_TOKEN" ] || { echo "::error::The ENGINE_TOKEN secret is not set (a read-only token for the engine repo)"; exit 1; }
+          git config --global url."https://x-access-token:${ENGINE_TOKEN}@github.com/ThawThuHan/thawburmesesub-engine".insteadOf https://github.com/ThawThuHan/thawburmesesub-engine
+      - uses: actions/cache@v5
+        with:
+          path: dist/sidecars/cache
+          key: sidecars-windows-${{ hashFiles('scripts/sidecars/versions.sh', 'scripts/sidecars/smoke-test.sh') }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ffmpeg-windows-amd64
+          path: dist/sidecars/ffmpeg-windows-amd64
+      # The same tools llama.cpp's own Windows release builds use.
+      - name: Install the Vulkan SDK, Ninja and LLVM
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path scripts/sidecars/versions.sh -Pattern '^VULKAN_SDK_VERSION=(\S+)').Matches[0].Groups[1].Value
+          curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\vulkansdk.exe" "https://sdk.lunarg.com/sdk/download/$ver/windows/vulkansdk-windows-X64-$ver.exe"
+          if ($LASTEXITCODE) { throw "Vulkan SDK download failed" }
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\vulkansdk.exe" -ArgumentList '--accept-licenses', '--default-answer', '--confirm-command', 'install' -Wait -PassThru
+          if ($p.ExitCode) { throw "Vulkan SDK install failed (exit $($p.ExitCode))" }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$ver"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$ver\bin"
+          choco install ninja -y --no-progress
+          choco install llvm --version=22.1.8 -y --no-progress
+          Add-Content $env:GITHUB_PATH "C:\Program Files\LLVM\bin"
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      # A short work folder: under the checkout, CMake's deepest paths pass Windows' 260-character limit.
+      - name: Build
+        shell: pwsh
+        env:
+          SIDECARS_WORK: C:\sw
+        run: scripts/sidecars/build-windows.ps1 -FFmpegDir dist/sidecars/ffmpeg-windows-amd64
+      # No GPU on the build machine: this also checks that the CPU fallback works.
+      - name: Smoke test
+        shell: bash
+        run: scripts/sidecars/smoke-test.sh dist/sidecars/windows-amd64 --no-gpu
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sidecars-windows-amd64
+          path: dist/sidecars/windows-amd64
+          retention-days: 7
+
+  app-macos:
+    name: Mac app (DMG)
+    needs: sidecars-macos
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Let Go fetch the engine
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ secrets.ENGINE_TOKEN }}
+        run: |
+          [ -n "$ENGINE_TOKEN" ] || { echo "::error::The ENGINE_TOKEN secret is not set (a read-only token for the engine repo)"; exit 1; }
+          git config --global url."https://x-access-token:${ENGINE_TOKEN}@github.com/ThawThuHan/thawburmesesub-engine".insteadOf https://github.com/ThawThuHan/thawburmesesub-engine
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: sidecars-darwin-arm64
+          path: dist/sidecars
+      - name: Unpack the bundled programs
+        run: tar -xzf dist/sidecars/sidecars-darwin-arm64.tgz -C dist/sidecars
+      - name: Set the version
+        run: |
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            scripts/set-version.sh "$GITHUB_REF_NAME"
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
+      - name: Build the DMG
+        working-directory: app
+        run: wails3 task darwin:package:dmg REQUIRE_SIDECARS=true
+      # This repo's packages and the engine's (the version go.mod asks for).
+      - name: Test
+        run: |
+          go vet ./... github.com/ThawThuHan/thawburmesesub-engine/...
+          go test ./... github.com/ThawThuHan/thawburmesesub-engine/...
+      - name: Name the file
+        run: mv app/bin/ThawBurmeseSub.dmg "ThawBurmeseSub-$VERSION-macos-arm64.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-macos
+          path: ThawBurmeseSub-*-macos-arm64.dmg
+
+  app-windows:
+    name: Windows app (installer)
+    needs: sidecars-windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Let Go fetch the engine
+        env:
+          ENGINE_TOKEN: ${{ secrets.ENGINE_TOKEN }}
+        run: |
+          [ -n "$ENGINE_TOKEN" ] || { echo "::error::The ENGINE_TOKEN secret is not set (a read-only token for the engine repo)"; exit 1; }
+          git config --global url."https://x-access-token:${ENGINE_TOKEN}@github.com/ThawThuHan/thawburmesesub-engine".insteadOf https://github.com/ThawThuHan/thawburmesesub-engine
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+      - name: Install Wails and NSIS
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          nsis="/c/Program Files (x86)/NSIS"
+          [ -x "$nsis/makensis.exe" ] || choco install nsis -y --no-progress
+          echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          name: sidecars-windows-amd64
+          path: dist/sidecars/windows-amd64
+      - name: Set the version
+        run: |
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            scripts/set-version.sh "$GITHUB_REF_NAME"
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
+      - name: Build the installer
+        working-directory: app
+        run: wails3 task windows:package REQUIRE_SIDECARS=true
+      # This repo's packages and the engine's (the version go.mod asks for).
+      - name: Test
+        run: |
+          go vet ./... github.com/ThawThuHan/thawburmesesub-engine/...
+          go test ./... github.com/ThawThuHan/thawburmesesub-engine/...
+      - name: Name the file
+        run: mv app/bin/ThawBurmeseSub-amd64-installer.exe "ThawBurmeseSub-$VERSION-windows-x64-setup.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-windows
+          path: ThawBurmeseSub-*-windows-x64-setup.exe
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [app-macos, app-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd out
+          sha256sum ThawBurmeseSub-* > SHA256SUMS.txt
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Already published by hand (for example the Mac DMG first): add or replace the files.
+            gh release upload "$GITHUB_REF_NAME" ThawBurmeseSub-* SHA256SUMS.txt --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file ../.github/release-notes.md
+            exit 0
+          fi
+          pre=()
+          [[ $GITHUB_REF_NAME == *-* ]] && pre=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" ThawBurmeseSub-* SHA256SUMS.txt \
+            --verify-tag "${pre[@]}" \
+            --title "ThawBurmeseSub ${GITHUB_REF_NAME#v}" \
+            --notes-file ../.github/release-notes.md

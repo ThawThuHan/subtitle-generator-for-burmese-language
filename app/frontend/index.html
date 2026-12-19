@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ThawBurmeseSub</title>
+</head>
+<body data-file-drop-target>
+  <header class="bar">
+    <h1 class="app-name">
+      <picture>
+        <source srcset="/logo-dark.png" media="(prefers-color-scheme: dark)"/>
+        <img src="/logo.png" alt="ThawBurmeseSub" width="222" height="20"/>
+      </picture>
+    </h1>
+    <div class="seg" role="radiogroup" aria-label="Translation" id="engine">
+      <button type="button" role="radio" data-engine="local">Offline</button>
+      <button type="button" role="radio" data-engine="claude">Online with Claude</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="screen" id="screen" aria-label="Video">
+      <p class="screen-file" id="screen-file"></p>
+      <div class="screen-center" id="screen-center"></div>
+      <div class="subtitle" aria-live="polite">
+        <p class="sub-my" lang="my" id="sub-my"></p>
+        <p class="sub-en" id="sub-en"></p>
+      </div>
+      <div class="scrub" aria-hidden="true"><div class="scrub-fill" id="scrub-fill"></div></div>
+    </section>
+
+    <section class="panel" id="panel" aria-live="polite"></section>
+
+    <p class="version muted small" id="version" aria-live="polite"></p>
+  </main>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
