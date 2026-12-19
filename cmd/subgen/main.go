@@ -1,4 +1,4 @@
-// Command subgen is the M0 spike CLI: video → English + Burmese SRT, fully local.
+// Command subgen is the command-line tool: video → an SRT in the video's language + a Burmese SRT.
 package main
 
 import (
@@ -9,12 +9,13 @@ import (
 	"syscall"
 )
 
-const usage = `subgen — offline English → Burmese subtitles
+const usage = `subgen — Burmese subtitles for English, Chinese and Japanese videos
 
 Usage:
   subgen models list                    show models and whether they are downloaded
   subgen models pull [--mt ID[,ID]]     download VAD + ASR + translation model(s)
   subgen run [flags] VIDEO...           write VIDEO.en.srt and VIDEO.my.srt next to each video
+                                        (--lang zh or ja: VIDEO.zh.srt or VIDEO.ja.srt)
 
 Run "subgen run -h" for run flags.
 `

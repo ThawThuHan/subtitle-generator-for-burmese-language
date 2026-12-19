@@ -49,8 +49,16 @@ func init() {
 // Settings are the user's last choices, kept between app starts.
 type Settings struct {
 	Engine string `json:"engine"` // "local" (offline) or "claude" (online)
+	Lang   string `json:"lang"`   // the video's language: a code in engine.Languages
 	ASR    string `json:"asr"`    // speech recognition model id
 	Style  string `json:"style"`  // offline only: "spoken" or "written"
+}
+
+// LanguageInfo is a language a video can be in.
+type LanguageInfo struct {
+	Code  string `json:"code"`  // also in the subtitle file's name: <name>.<code>.srt
+	Name  string `json:"name"`  // "Chinese (Mandarin)"
+	Short string `json:"short"` // "Chinese"
 }
 
 // ModelInfo describes one model file for the setup panel.
@@ -81,11 +89,12 @@ type ToolInfo struct {
 
 // Status is everything the page needs to decide what to show.
 type Status struct {
-	Settings  Settings    `json:"settings"`
-	Models    []ModelInfo `json:"models"`
-	Tools     []ToolInfo  `json:"tools"`
-	ModelsDir string      `json:"modelsDir"`
-	Busy      string      `json:"busy"` // "", "download" or "job"
+	Settings  Settings       `json:"settings"`
+	Languages []LanguageInfo `json:"languages"`
+	Models    []ModelInfo    `json:"models"`
+	Tools     []ToolInfo     `json:"tools"`
+	ModelsDir string         `json:"modelsDir"`
+	Busy      string         `json:"busy"` // "", "download" or "job"
 }
 
 // ClaudeInfo says whether online translation can be used, and what was checked: the claude
@@ -134,15 +143,15 @@ type JobProgress struct {
 // JobDone is sent when the subtitles are written.
 type JobDone struct {
 	Video      string  `json:"video"`
-	EnglishSRT string  `json:"englishSrt"`
+	SourceSRT  string  `json:"sourceSrt"` // in the video's language
 	BurmeseSRT string  `json:"burmeseSrt"`
 	Sentences  int     `json:"sentences"`
 	Cues       int     `json:"cues"`
 	Media      float64 `json:"media"`   // video length, seconds
 	Elapsed    float64 `json:"elapsed"` // seconds
 	LogPath    string  `json:"logPath"`
-	SampleMy   string  `json:"sampleMy"` // one Burmese subtitle from the result, to show
-	SampleEn   string  `json:"sampleEn"` // the English subtitle shown at the same moment
+	SampleMy   string  `json:"sampleMy"`  // one Burmese subtitle from the result, to show
+	SampleSrc  string  `json:"sampleSrc"` // the subtitle in the video's language shown at the same moment
 }
 
 // JobFailed is sent when a video could not be finished.
@@ -241,13 +250,17 @@ func (s *Service) Cancel() {
 func (s *Service) Status() Status {
 	<-s.pathReady
 	st := Status{Settings: s.loadSettings(), ModelsDir: s.modelsDir}
+	for _, l := range engine.Languages {
+		short, _, _ := strings.Cut(l.Name, " (")
+		st.Languages = append(st.Languages, LanguageInfo{Code: l.Code, Name: l.Name, Short: short})
+	}
 	s.mu.Lock()
 	st.Busy = s.busy
 	s.mu.Unlock()
 
 	labels := map[models.Role]string{
 		models.RoleVAD:   "Speech detection",
-		models.RoleASR:   "Speech recognition (English)",
+		models.RoleASR:   "Speech recognition",
 		models.RoleMT:    "Offline translation (Burmese)",
 		models.RoleNames: "Name list (offline translation)",
 	}
@@ -376,6 +389,9 @@ func (s *Service) normalize(st Settings) Settings {
 	if st.Engine != engine.Claude {
 		st.Engine = engine.Local
 	}
+	if _, ok := engine.LanguageName(st.Lang); !ok || st.Lang == "" {
+		st.Lang = engine.Languages[0].Code
+	}
 	if m, err := s.eng.ASRModel(st.ASR); err == nil { // "" is the default model
 		st.ASR = m.ID
 	} else {
@@ -478,7 +494,7 @@ func (s *Service) ChooseVideo() (string, error) {
 		PromptForSingleSelection()
 }
 
-// StartJob makes English and Burmese subtitles for a video, next to the video. Progress,
+// StartJob makes subtitles in the video's language and in Burmese, next to the video. Progress,
 // the result or the failure arrive as events; StartJob returns once the work has started.
 func (s *Service) StartJob(video string, st Settings) error {
 	if !slices.Contains(VideoExts, strings.ToLower(filepath.Ext(video))) {
@@ -493,6 +509,7 @@ func (s *Service) StartJob(video string, st Settings) error {
 	app := application.Get()
 	opts := engine.Options{
 		Engine: st.Engine,
+		Lang:   st.Lang,
 		ASR:    st.ASR,
 		Style:  st.Style,
 		Status: func(msg string) { app.Event.Emit(evJobStatus, msg) },
@@ -526,11 +543,11 @@ func (s *Service) StartJob(video string, st Settings) error {
 			return
 		}
 		d := JobDone{
-			Video: video, EnglishSRT: res.EnglishSRT, BurmeseSRT: res.BurmeseSRT,
+			Video: video, SourceSRT: res.SourceSRT, BurmeseSRT: res.BurmeseSRT,
 			Sentences: res.Sentences, Cues: res.Cues, Media: res.MediaDuration.Seconds(),
 			Elapsed: time.Since(t0).Seconds(), LogPath: res.LogPath,
 		}
-		d.SampleMy, d.SampleEn = sampleLine(res.BurmeseSRT, res.EnglishSRT)
+		d.SampleMy, d.SampleSrc = sampleLine(res.BurmeseSRT, res.SourceSRT)
 		app.Event.Emit(evJobDone, d)
 	}()
 	return nil

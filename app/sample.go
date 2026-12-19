@@ -32,10 +32,10 @@ func readCues(path string) []srtCue {
 	return cues
 }
 
-// sampleLine picks a Burmese subtitle about a third of the way in, and the English one shown
-// at the same moment, for the finished screen.
-func sampleLine(burmeseSRT, englishSRT string) (my, en string) {
-	mys, ens := readCues(burmeseSRT), readCues(englishSRT)
+// sampleLine picks a Burmese subtitle about a third of the way in, and the one in the video's
+// language shown at the same moment, for the finished screen.
+func sampleLine(burmeseSRT, sourceSRT string) (my, src string) {
+	mys, srcs := readCues(burmeseSRT), readCues(sourceSRT)
 	if len(mys) == 0 {
 		return "", ""
 	}
@@ -46,11 +46,11 @@ func sampleLine(burmeseSRT, englishSRT string) (my, en string) {
 			break
 		}
 	}
-	for _, c := range ens {
+	for _, c := range srcs {
 		if c.start > pick.start {
 			break
 		}
-		en = c.text
+		src = c.text
 	}
-	return pick.text, en
+	return pick.text, src
 }

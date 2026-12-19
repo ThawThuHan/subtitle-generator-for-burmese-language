@@ -85,7 +85,7 @@ export function SaveSettings(st: $models.Settings): $CancellablePromise<void> {
 }
 
 /**
- * StartJob makes English and Burmese subtitles for a video, next to the video. Progress,
+ * StartJob makes subtitles in the video's language and in Burmese, next to the video. Progress,
  * the result or the failure arrive as events; StartJob returns once the work has started.
  */
 export function StartJob(video: string, st: $models.Settings): $CancellablePromise<void> {

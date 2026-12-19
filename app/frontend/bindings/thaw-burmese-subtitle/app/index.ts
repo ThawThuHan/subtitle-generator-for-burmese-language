@@ -11,6 +11,7 @@ export type {
     JobDone,
     JobFailed,
     JobProgress,
+    LanguageInfo,
     ModelInfo,
     Settings,
     Status,

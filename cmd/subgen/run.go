@@ -18,11 +18,11 @@ import (
 )
 
 type runFlags struct {
-	engine, asr, mt, claudeModel, claudeBin, style string
-	modelsDir, workDir, outDir                     string
-	ffmpeg, whisperCLI, llamaServer                string
-	parallel, batch, threads                       int
-	noGPU, bom, fresh, keepAudio                   bool
+	engine, lang, asr, mt, claudeModel, claudeBin, style string
+	modelsDir, workDir, outDir                           string
+	ffmpeg, whisperCLI, llamaServer                      string
+	parallel, batch, threads                             int
+	noGPU, bom, fresh, keepAudio                         bool
 }
 
 func runCmd(ctx context.Context, args []string) error {
@@ -46,7 +46,7 @@ func runCmd(ctx context.Context, args []string) error {
 
 	var lastStatus string
 	opts := engine.Options{
-		Engine: f.engine, ASR: f.asr, Style: f.style, ClaudeModel: f.claudeModel,
+		Engine: f.engine, Lang: f.lang, ASR: f.asr, Style: f.style, ClaudeModel: f.claudeModel,
 		Parallel: f.parallel, BatchSize: f.batch, OutDir: f.outDir,
 		Fresh: f.fresh, BOM: f.bom, KeepAudio: f.keepAudio,
 		Status: func(msg string) { // the same notice for every video is shown once
@@ -127,6 +127,7 @@ func parseRunFlags(man *models.Manifest, args []string) (runFlags, []string, err
 	}
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	fs.StringVar(&f.engine, "engine", engine.Local, "translation engine: local (offline Hy-MT3) or claude (online, uses your Claude Code login)")
+	fs.StringVar(&f.lang, "lang", engine.Languages[0].Code, "the videos' language: "+languageList())
 	fs.StringVar(&f.asr, "asr", man.Default(models.RoleASR).ID, "speech recognition model id: the default is fast, whisper-large-v3-q5_0 is slower and more accurate (see: subgen models list)")
 	fs.StringVar(&f.mt, "mt", man.Default(models.RoleMT).ID, "local translation model id (see: subgen models list)")
 	fs.StringVar(&f.claudeModel, "claude-model", engine.DefaultClaudeModel, "Claude model for --engine claude: alias (sonnet, opus) or full name")
@@ -158,6 +159,15 @@ func parseRunFlags(man *models.Manifest, args []string) (runFlags, []string, err
 		}
 	}
 	return f, videos, nil
+}
+
+// languageList names the video languages for the --lang help: "en (English), zh (…)".
+func languageList() string {
+	var out []string
+	for _, l := range engine.Languages {
+		out = append(out, l.Code+" ("+l.Name+")")
+	}
+	return strings.Join(out, ", ")
 }
 
 func printProgress(p pipeline.Progress) {
@@ -196,7 +206,7 @@ func printSummary(res *pipeline.Result, engineID string, loadTime time.Duration,
 		}
 		fmt.Printf("    real-time factor %.2f → 1-hour video ≈ %s%s\n", rtf, clock(proj), qual)
 	}
-	fmt.Printf("  → %s\n  → %s\n  job folder: %s\n", res.EnglishSRT, res.BurmeseSRT, workDir)
+	fmt.Printf("  → %s\n  → %s\n  job folder: %s\n", res.SourceSRT, res.BurmeseSRT, workDir)
 }
 
 func clock(d time.Duration) string {

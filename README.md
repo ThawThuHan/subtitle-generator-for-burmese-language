@@ -155,12 +155,20 @@ repository is not found, run `gh auth setup-git` first):
 go env -w GOPRIVATE=github.com/ThawThuHan/thawburmesesub-engine
 ```
 
-To work on the engine and the app together, put the engine's folder beside this one and add a
-workspace file, which git ignores here:
+To work on the engine and the app together, put the engine's folder beside this one and point
+`go.mod` at it while you work:
 
 ```sh
 git clone https://github.com/ThawThuHan/thawburmesesub-engine ../thawburmesesub-engine
-go work init . ../thawburmesesub-engine
+go mod edit -replace github.com/ThawThuHan/thawburmesesub-engine=../thawburmesesub-engine
+```
+
+Don't commit `go.mod` with that line: GitHub Actions has no `../thawburmesesub-engine`. Once the
+engine changes are pushed and tagged, switch back to the published engine:
+
+```sh
+go mod edit -dropreplace github.com/ThawThuHan/thawburmesesub-engine
+go get github.com/ThawThuHan/thawburmesesub-engine@vX.Y.Z   # the engine's new tag
 ```
 
 On a Mac (Apple silicon):

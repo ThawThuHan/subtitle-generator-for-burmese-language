@@ -2,7 +2,7 @@ import "./style.css";
 import { Events } from "@wailsio/runtime";
 import { Service } from "../bindings/thaw-burmese-subtitle/app/index.js";
 import type {
-  ClaudeInfo, JobDone, JobFailed, JobProgress, ModelInfo, Settings, Status, ToolInfo, Transfer, UpdateInfo,
+  ClaudeInfo, JobDone, JobFailed, JobProgress, LanguageInfo, ModelInfo, Settings, Status, ToolInfo, Transfer, UpdateInfo,
 } from "../bindings/thaw-burmese-subtitle/app/index.js";
 import * as Ev from "../bindings/events/index.js";
 
@@ -11,7 +11,7 @@ type View = "home" | "chosen" | "running" | "done" | "failed";
 
 const state = {
   status: null as Status | null,
-  settings: { engine: "local", asr: "", style: "spoken" } as Settings,
+  settings: { engine: "local", lang: "en", asr: "", style: "spoken" } as Settings,
   claude: null as ClaudeInfo | null,
   claudeChecking: false,
   update: null as UpdateInfo | null, // null until the first update check answers
@@ -27,13 +27,27 @@ const state = {
   notice: { text: "", bad: false },
 };
 
+// The video languages' names in Burmese, and their tags for the page, which pick the right
+// Chinese or Japanese letter shapes.
+const LANG_MY: Record<string, string> = { en: "အင်္ဂလိပ်", zh: "တရုတ်", ja: "ဂျပန်" };
+const LANG_TAG: Record<string, string> = { en: "en", zh: "zh-Hans", ja: "ja" };
+
+// The chosen video language.
+function language(): LanguageInfo {
+  return state.status?.languages?.find((l) => l.code === state.settings.lang)
+    ?? { code: "en", name: "English", short: "English" };
+}
+
 // The four steps of a job, in order. Burmese lines are shown as the screen's subtitle.
-const STEPS = [
-  { en: "Getting the audio", my: "အသံကို ထုတ်ယူနေပါတယ်", label: "Get the audio" },
-  { en: "Listening to the English speech", my: "အင်္ဂလိပ်စကားကို နားထောင်နေပါတယ်", label: "Write down the English speech" },
-  { en: "Translating into Burmese", my: "မြန်မာလို ဘာသာပြန်နေပါတယ်", label: "Translate into Burmese" },
-  { en: "Saving the subtitle files", my: "စာတန်းထိုးဖိုင်တွေ သိမ်းနေပါတယ်", label: "Save the subtitle files" },
-];
+function steps() {
+  const l = language();
+  return [
+    { en: "Getting the audio", my: "အသံကို ထုတ်ယူနေပါတယ်", label: "Get the audio" },
+    { en: `Listening to the ${l.short} speech`, my: `${LANG_MY[l.code] ?? ""}စကားကို နားထောင်နေပါတယ်`, label: `Write down the ${l.short} speech` },
+    { en: "Translating into Burmese", my: "မြန်မာလို ဘာသာပြန်နေပါတယ်", label: "Translate into Burmese" },
+    { en: "Saving the subtitle files", my: "စာတန်းထိုးဖိုင်တွေ သိမ်းနေပါတယ်", label: "Save the subtitle files" },
+  ];
+}
 
 // Homebrew package for each program, for the setup hint on macOS.
 const BREW: Record<string, string> = { ffmpeg: "ffmpeg", "whisper-cli": "whisper-cpp", "llama-server": "llama.cpp" };
@@ -102,9 +116,11 @@ function renderBar() {
   }
 }
 
-function setSubtitle(my: string, en: string) {
+// setSubtitle shows a Burmese line over a line in English, or in the video's language (lang).
+function setSubtitle(my: string, en: string, lang = "en") {
   $("sub-my").textContent = my;
   $("sub-en").textContent = en;
+  $("sub-en").lang = lang;
 }
 
 function renderScreen() {
@@ -147,14 +163,15 @@ function renderScreen() {
       break;
     case "running": {
       const p = state.progress;
-      const step = STEPS[p?.stage ?? 0];
+      const step = steps()[p?.stage ?? 0];
       setSubtitle(step.my, step.en);
       fill = p?.overall ?? 0;
       break;
     }
     case "done": {
       const d = state.done!;
-      setSubtitle(d.sampleMy || "စာတန်းထိုး အသင့်ဖြစ်ပါပြီ", d.sampleMy ? d.sampleEn : "Subtitles are ready");
+      if (d.sampleMy) setSubtitle(d.sampleMy, d.sampleSrc, LANG_TAG[state.settings.lang] ?? "en");
+      else setSubtitle("စာတန်းထိုး အသင့်ဖြစ်ပါပြီ", "Subtitles are ready");
       fill = 1;
       break;
     }
@@ -201,7 +218,7 @@ function noticeHTML(): string {
 function homePanel(): string {
   if (!state.status) return `<p class="muted">Loading…</p>`;
   const s = state.settings;
-  let out = noticeHTML() + setupHTML() + speechHTML();
+  let out = noticeHTML() + setupHTML() + languageHTML() + speechHTML();
 
   if (s.engine === "local") {
     out += `<div class="row">
@@ -221,12 +238,31 @@ function homePanel(): string {
     else if (c.loggedIn) line = `<span class="dot ok"></span><span>Claude Code is signed in${c.plan ? ` (${esc(c.plan)} plan)` : ""}.</span>`;
     else line = `<span class="dot bad"></span><span>${esc(c.problem)} <button class="link" data-act="claude">Check again</button></span>`;
     out += `<div class="status-line">${line}</div>${state.claudeChecking ? "" : claudeDetails(c)}
-      <p class="muted small">Only the English text is sent to Anthropic; the video and audio stay on this computer.
+      <p class="muted small">Only the ${esc(language().short)} text is sent to Anthropic; the video and audio stay on this computer.
       Translations count toward your Claude plan. Claude always writes spoken Burmese.</p>`;
   }
 
-  out += `<p class="muted small">Subtitles are saved next to the video, as <i>name</i>.my.srt and <i>name</i>.en.srt.</p>`;
+  out += `<p class="muted small">Subtitles are saved next to the video, as <i>name</i>.my.srt and <i>name</i>.${esc(language().code)}.srt.</p>`;
   return out;
+}
+
+// The choice of the video's language. Names are kept in English letters only for English.
+function languageHTML(): string {
+  const langs = state.status?.languages ?? [];
+  if (langs.length < 2) return "";
+  const cur = language();
+  let note = "Names of people and places stay in English letters.";
+  if (cur.code !== "en") {
+    note = "Names of people and places are written by their sound in Burmese letters.";
+    if (cur.name !== cur.short) note = esc(cur.name) + ". " + note; // "Chinese (Mandarin)."
+  }
+  const buttons = langs.map((l) =>
+    `<button type="button" role="radio" data-act="lang" data-lang="${esc(l.code)}" aria-checked="${l.code === cur.code}">${esc(l.short)}</button>`);
+  return `<div class="row">
+      <span>Video language</span>
+      <div class="seg" role="radiogroup" aria-label="Video language">${buttons.join("")}</div>
+    </div>
+    <p class="muted small">${note}</p>`;
 }
 
 // What the Claude check found: which claude program the app runs (it can differ from the
@@ -281,7 +317,7 @@ function setupHTML(): string {
   let out = `<h2>Setup</h2>
     <p class="muted">${eng === "local"
       ? "These files are needed once. After that, everything runs on this computer."
-      : "Listening to the English speech needs these files once."}</p>
+      : `Listening to the ${esc(language().short)} speech needs these files once.`}</p>
     <ul class="list">`;
   for (const x of needed) {
     const active = state.transferring && t?.id === x.id;
@@ -317,7 +353,7 @@ function setupHTML(): string {
 function runningPanel(): string {
   const p = state.progress;
   let out = `<ol class="list steps">`;
-  STEPS.forEach((s, i) => {
+  steps().forEach((s, i) => {
     const cur = p?.stage ?? -1;
     const cls = i < cur ? "done" : i === cur ? "active" : "waiting";
     const mark = i < cur ? "✓" : String(i + 1);
@@ -340,7 +376,7 @@ function donePanel(): string {
     `<li><span><span class="name">${esc(basename(path))}</span> <span class="muted small">${what}</span></span>
        <button class="btn" data-act="reveal" data-path="${esc(path)}">Show in folder</button></li>`;
   return `<h2>Subtitles are ready</h2>
-    <ul class="list files">${file(d.burmeseSrt, "Burmese")}${file(d.englishSrt, "English")}</ul>
+    <ul class="list files">${file(d.burmeseSrt, "Burmese")}${file(d.sourceSrt, esc(language().short))}</ul>
     <p class="muted">${d.sentences} sentences, ${d.cues} subtitles. Took ${clock(d.elapsed)} for a ${clock(d.media)} video.</p>
     <div class="actions"><button class="btn primary" data-act="home">Make subtitles for another video</button></div>`;
 }
@@ -446,6 +482,11 @@ async function act(el: HTMLElement) {
       break;
     case "style":
       state.settings.style = el.dataset.style!;
+      render();
+      await saveSettings();
+      break;
+    case "lang":
+      state.settings.lang = el.dataset.lang!;
       render();
       await saveSettings();
       break;

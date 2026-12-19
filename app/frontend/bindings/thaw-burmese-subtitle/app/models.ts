@@ -57,7 +57,11 @@ export interface ClaudeInfo {
  */
 export interface JobDone {
     "video": string;
-    "englishSrt": string;
+
+    /**
+     * in the video's language
+     */
+    "sourceSrt": string;
     "burmeseSrt": string;
     "sentences": number;
     "cues": number;
@@ -79,9 +83,9 @@ export interface JobDone {
     "sampleMy": string;
 
     /**
-     * the English subtitle shown at the same moment
+     * the subtitle in the video's language shown at the same moment
      */
-    "sampleEn": string;
+    "sampleSrc": string;
 }
 
 /**
@@ -119,6 +123,26 @@ export interface JobProgress {
      */
     "eta": number;
     "detail": string;
+}
+
+/**
+ * LanguageInfo is a language a video can be in.
+ */
+export interface LanguageInfo {
+    /**
+     * also in the subtitle file's name: <name>.<code>.srt
+     */
+    "code": string;
+
+    /**
+     * "Chinese (Mandarin)"
+     */
+    "name": string;
+
+    /**
+     * "Chinese"
+     */
+    "short": string;
 }
 
 /**
@@ -165,6 +189,11 @@ export interface Settings {
     "engine": string;
 
     /**
+     * the video's language: a code in engine.Languages
+     */
+    "lang": string;
+
+    /**
      * speech recognition model id
      */
     "asr": string;
@@ -180,6 +209,7 @@ export interface Settings {
  */
 export interface Status {
     "settings": Settings;
+    "languages": LanguageInfo[] | null;
     "models": ModelInfo[] | null;
     "tools": ToolInfo[] | null;
     "modelsDir": string;

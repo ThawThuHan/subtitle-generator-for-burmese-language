@@ -351,7 +351,7 @@ Checked on the Mac (2026-12-17):
   against 62-63 tokens/s in total), no retries, same length and doubled-ending rate; the film's
   translation goes from about 21.5 to about 15 min
 
-## M4 — More video languages: Korean, then Japanese and Chinese  ← next
+## M4 — More video languages: Chinese and Japanese, then Korean  ← started 2026-12-20
 
 Decided 2026-12-17 (planned ahead of M2 Part 2 at the user's request): Burmese stays the subtitle
 language; the video can be English, Korean, Japanese or Chinese. The user chooses the video's
@@ -371,11 +371,76 @@ Checked with whisper-cli 1.9.6 on short macOS text-to-speech clips (2026-12-17):
 - Chinese came out as one run joined by commas with a single `。` at the very end, so sentences
   have to be found mostly from pauses
 
-### Part 1 — Korean
+Decided 2026-12-20 with the user: Chinese and Japanese first, together (both are written without
+spaces, so the same work covers both), then Korean. Chinese means Mandarin in Simplified
+characters. In the Burmese, Chinese and Japanese names are written by their sound in Burmese
+letters (English videos keep names in English, as now). Claude's instructions may change to name
+the video's language; English videos must give the same files as before.
 
-- [ ] Video language setting end to end: `engine.Options.Lang` (en default, ko), passed to whisper-cli
-  (`-l`); app: a "Video language" switch (English / Korean), remembered; CLI: `--lang`; job log
-- [ ] Files and caches: second SRT named `<name>.<lang>.srt`; word cache per model and language
+Checked again on 2026-12-20 with whisper-cli 1.9.6, large-v3-turbo, `-ml 1` without `-sow`, on
+macOS text-to-speech dialogues (Tingting, Kyoko) with pauses:
+- Chinese: one timed piece per token (`李|明|,|你|今天|怎么…`), good times, sentence punctuation
+  kept on clear speech; Whisper writes some of it in ASCII (`,` `?`)
+- Japanese: a character can be split over two pieces (`ン�` + `�ニ` for ビ in コンビニ): the JSON
+  has the two halves as raw bytes, which Go's JSON reader turns into U+FFFD, so the raw bytes
+  have to be read and joined. Pieces do not follow words (`ま|です|ぐ` for まで + すぐ)
+
+### Part 1 — Chinese and Japanese
+
+- [x] Video language setting end to end: `engine.Options.Lang` (en default, zh, ja), passed to
+  whisper-cli (`-l`); app: a "Video language" choice, remembered; CLI: `--lang`; job log
+- [x] Files and caches: the second SRT is `<name>.<lang>.srt` (`.en.srt` as before); the words
+  cache per speech model and language
+- [x] Speech recognition in timed pieces: `-ml 1` without `-sow`; the raw bytes of each piece
+  read and a character split over two pieces joined; a punctuation piece attached to the one
+  before it; Latin letters split over pieces joined into one word; ASCII `, ? ! .` pieces written
+  as `，？！。` (Japanese comma `、`)
+- [x] Reworked after the first real video (engine v0.2.1, 2026-12-20). `-ml 1` gave no punctuation
+  and bad times on real speech (a word's first character stretched over the pause before it), so
+  sentences were cut inside words and some subtitles came seconds early. Now:
+  - an example prompt per language, with just enough context to hold it (prompt tokens + 1):
+    `以下是普通话的句子。` (10 tokens) and `こんにちは。お元気ですか？はい、元気です。` (15)
+  - Whisper's own segments with their tokens (`-ojf`); each token timed by DTW (`-dtw`, a preset
+    per speech model in models.json; it needs `-nfa`), turned into video time through the
+    `vad_start`/`vad_end` of each speech span in whisper-cli's log; a token ends where the next
+    one starts, or where its speech span ends if that comes first
+  - ASCII punctuation is widened only after a Chinese or Japanese character (the English said in a
+    Chinese video keeps `,` `.`), and English endings join their word (`we'll`)
+  - Cost: speech recognition about 15% slower (flash attention off for DTW)
+- [x] Sentences and subtitles: pieces joined without spaces; sentence ends at `。？！`; Chinese
+  mostly at pauses; good cut points are punctuation and pauses, never inside a word if avoidable;
+  about 2 lines of 16 characters (Chinese) and 13 (Japanese), to be tuned on the real clips
+- [x] Online (Claude): instructions name the video's language; names written by sound in
+  Burmese letters, one spelling per name in the name list; the check for non-Burmese words
+  treats Chinese and Japanese characters as foreign. English keeps its prompts word for word;
+  Chinese and Japanese have their own prompt files, and the spelling check also covers
+  characters' names (it fixed ဆာကူရ → ဆာကူရာ for 桜 on the test clip)
+- [x] Offline: Hy-MT3 needs no prompt change (its prompt does not name the source language), and
+  writes names by their sound in Burmese letters itself (李明 → လီမင်, 桜 → ဆာကူရာ on the test
+  clips). Chinese and Japanese videos run without the name list for now: its prompt and checks
+  read English words
+- [ ] Offline name list for Chinese and Japanese, once the real clips show whether names drift: the
+  name list finds the names in the transcript, Hy-MT3 gives each one Burmese spelling, and its
+  terminology hint (`X 翻译成 Y`) keeps that spelling in every line
+- [x] Simplified Chinese: without a prompt, 10 of 610 subtitles of the real video had Traditional
+  characters (這部電影, 討厭); with the Simplified example prompt, none of 679
+- [ ] Tests: unit tests (pieces, split characters, grouping, file names) and the text-to-speech
+  clips end to end, offline and online, are done (2026-12-20). A real Chinese video (45 min, a
+  Chinese lesson with an English narrator and a dubbed cartoon), Fast, offline and online
+  (2026-12-20): subtitles that stop on a Chinese character without punctuation 151 → 18 (most
+  now at a real pause), and subtitles that started seconds early now start with the voice.
+  Still to do: a real Japanese clip from the user; Accurate on a real clip
+- [ ] Known limits from the real Chinese video: a slowly spoken sentence longer than a subtitle's
+  7 s, with no comma in it, can still be cut inside a word (我要你明天一 | 早就…): the app does not
+  know Chinese word boundaries. Offline, names that are also words are translated as words
+  (谢老板, Mr. Krabs, became "thank you, boss"): the offline name list item above
+- Exit: a Chinese and a Japanese video give `name.zh.srt` / `name.ja.srt` with good timing and
+  readable lines, and `name.my.srt` the user is happy with, offline and online; English videos
+  give the same files as before
+
+### Part 2 — Korean
+
+- [ ] Korean in the video language setting (Part 1 builds the setting, files and caches)
 - [ ] Accurate's example prompt per language: the English one only for English videos (it would
   pull Whisper towards English); a Korean one only if large-v3 drops punctuation on real clips
 - [ ] Sentences and subtitles for Korean: sentence ends at `. ? !` already work; the English word
@@ -389,19 +454,6 @@ Checked with whisper-cli 1.9.6 on short macOS text-to-speech clips (2026-12-17):
   to end, and a real 5–10 minute Korean clip from the user; Fast and Accurate compared on it
 - Exit: a Korean video gives `name.ko.srt` and `name.my.srt` with good timing and readable Korean
   lines, the user is happy with the Burmese, and English videos give the same files as before
-
-### Part 2 — Japanese and Chinese
-
-- [ ] Timed pieces instead of words: `-ml 1` without `-sow`, pieces joined without spaces, a
-  punctuation piece attached to the one before it
-- [ ] Sentences: Japanese at `。？！`; Chinese mostly at pauses, since Whisper writes commas
-- [ ] Never cut inside a word: cut after punctuation or at a pause, otherwise at the longest gap
-  between pieces
-- [ ] Line limits: about 2 lines of 13 characters (Japanese) and 16 (Chinese), tuned on real clips
-- [ ] Chinese script: Whisper may switch between Simplified and Traditional; decide after testing
-  (only the Chinese file is affected, not the Burmese one)
-- [ ] Accurate's example prompt in Japanese and Chinese, if large-v3 needs one
-- Exit: as for Korean, with one Japanese and one Chinese video
 
 Later, if wanted: "Detect automatically" (`-l auto`; whisper-cli reports the language it found).
 
