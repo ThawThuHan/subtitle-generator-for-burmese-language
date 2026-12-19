@@ -1,4 +1,5 @@
-Makes Burmese (and English) subtitles for English videos, on your own computer.
+Makes Burmese subtitles for English, Chinese and Japanese videos, on your own computer, plus
+subtitles in the video's own language.
 
 ## Which file to download
 

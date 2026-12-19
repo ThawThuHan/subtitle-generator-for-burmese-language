@@ -5,11 +5,12 @@
   </picture>
 </h1>
 
-Burmese subtitles for English videos, made on your own computer.
+Burmese subtitles for English, Chinese and Japanese videos, made on your own computer.
 
-Drop an English video (mp4, mkv, mov, webm or avi) on the app. It writes two subtitle files
-next to the video: `name.my.srt` in Burmese and `name.en.srt` in English. Any video player that
-reads SRT files can show them.
+Drop a video (mp4, mkv, mov, webm or avi) on the app and choose its language: English, Chinese
+(Mandarin) or Japanese. It writes two subtitle files next to the video: `name.my.srt` in Burmese,
+and one in the video's language (`name.en.srt`, `name.zh.srt` or `name.ja.srt`). Any video
+player that reads SRT files can show them.
 
 ## Download
 
@@ -35,7 +36,7 @@ skips it.
 flowchart LR
     V[Video] --> A["ffmpeg<br/>audio"]
     A --> S["Silero VAD<br/>where people speak"]
-    S --> W["whisper.cpp<br/>English words and times"]
+    S --> W["whisper.cpp<br/>words and times"]
     W --> G[Whole sentences]
     G --> T{Translate}
     T -->|offline| N["Qwen3.5 4B<br/>name list"]
@@ -51,17 +52,20 @@ flowchart LR
    skipped. It can miss voices mixed with loud music, so when it skips long stretches that are
    not quiet, Whisper listens to the whole video once more and the words it hears in those
    stretches are added.
-3. **Write down the English.** whisper.cpp runs OpenAI's Whisper model on the speech and
+3. **Write down what is said.** whisper.cpp runs OpenAI's Whisper model on the speech and
    returns every word with its start and end time. A word time that falls inside a silence is
    moved back onto the speech, so a subtitle never stays on after someone stops talking or
-   appears before they start.
+   appears before they start. Chinese and Japanese are written without spaces, so there each
+   piece of text is timed where it is spoken (Whisper's DTW timing), and a short example
+   sentence in the language keeps Whisper writing punctuation (and Simplified Chinese).
 4. **Rebuild whole sentences.** Whisper cuts speech wherever its 30-second windows fall, often
    in the middle of a sentence. Burmese puts the verb at the end, so half sentences translate
    badly. The words are regrouped into whole sentences at punctuation and at pauses of 1.5
    seconds or more; very long sentences are split where a clause ends.
 5. **Translate.** Each sentence is translated as a whole, offline or online (see below).
 6. **Lay out the subtitles.** Each sentence becomes one or more subtitles of at most 7 seconds
-   and 84 characters, and its Burmese translation is spread across them in reading order.
+   and 84 characters (32 for Chinese, 26 for Japanese), and its Burmese translation is spread
+   across them in reading order.
 
 Every finished step is saved in a job folder. A stopped or failed video continues where it
 stopped, and trying another translation or speech model reuses everything else.
@@ -72,7 +76,7 @@ stopped, and trying another translation or speech model reuses everything else.
 |---|---|---|
 | Model | Tencent Hy-MT3 7B (Q4_K_M, 5.1 GB), with Qwen3.5 4B (Q4_K_M, 2.7 GB) for the name list, run by llama.cpp | Claude Sonnet, through Claude Code |
 | Internet | Only for the one-time model download | Needed |
-| What leaves your computer | Nothing | The English subtitle text only, never the video or audio |
+| What leaves your computer | Nothing | The subtitle text in the video's language only, never the video or audio |
 | Cost | Free | Counts toward your Claude plan; no API key needed |
 | Burmese style | Spoken (default) or written | Spoken |
 
@@ -85,6 +89,10 @@ how to write it ("Tharia" → Thalia). Online, Claude makes the list itself, and
 `claude -p` with Claude Code's tools turned off and sends 40 sentences per request, so Claude
 sees the lines around each one. Online translation needs Claude Code installed and signed in;
 the app checks this for you.
+
+In Chinese and Japanese videos, names are written by their sound in Burmese letters (李明 →
+လီမင်). Online, Claude's name list keeps one spelling for each name. Offline there is no name
+list for these languages yet; Hy-MT3 writes each name by its sound itself.
 
 ### Speech recognition: Fast or Accurate
 
@@ -134,6 +142,7 @@ go run ./cmd/subgen models pull --asr whisper-large-v3-q5_0 --mt none   # the Ac
 go run ./cmd/subgen run movie.mp4                                # offline translation
 go run ./cmd/subgen run --engine claude movie.mp4                # online, with Claude
 go run ./cmd/subgen run --asr whisper-large-v3-q5_0 movie.mp4    # Accurate speech recognition
+go run ./cmd/subgen run --lang zh movie.mp4                      # a Chinese video (ja: Japanese)
 ```
 
 `go run ./cmd/subgen run -h` lists every option.
