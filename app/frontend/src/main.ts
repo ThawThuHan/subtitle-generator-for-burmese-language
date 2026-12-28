@@ -4,14 +4,16 @@ import { Service } from "../bindings/thaw-burmese-subtitle/app/index.js";
 import type {
   ClaudeInfo, JobDone, JobFailed, JobProgress, LanguageInfo, ModelInfo, Settings, Status, ToolInfo, Transfer, UpdateInfo,
 } from "../bindings/thaw-burmese-subtitle/app/index.js";
+import { initVoice, renderVoicePanel, renderVoiceScreen, voice, voiceAct, voiceDrop } from "./voice.js";
 import * as Ev from "../bindings/events/index.js";
 
 // "chosen": a video is picked and waits for Generate, so the settings can still be changed.
 type View = "home" | "chosen" | "running" | "done" | "failed";
 
 const state = {
+  tab: "subs" as "subs" | "voice",
   status: null as Status | null,
-  settings: { engine: "local", lang: "en", asr: "", style: "spoken" } as Settings,
+  settings: { engine: "local", lang: "en", asr: "", style: "spoken", voice: "" } as Settings,
   claude: null as ClaudeInfo | null,
   claudeChecking: false,
   update: null as UpdateInfo | null, // null until the first update check answers
@@ -55,13 +57,13 @@ const BREW: Record<string, string> = { ffmpeg: "ffmpeg", "whisper-cli": "whisper
 const isMac = navigator.userAgent.includes("Mac");
 document.documentElement.classList.toggle("mac", isMac);
 
-const $ = (id: string) => document.getElementById(id)!;
-const esc = (s: string) =>
+export const $ = (id: string) => document.getElementById(id)!;
+export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const basename = (p: string) => p.split(/[\\/]/).pop() ?? p;
-const errText = (e: unknown) => String((e as any)?.message ?? e).replace(/^Error:\s*/, "");
+export const basename = (p: string) => p.split(/[\\/]/).pop() ?? p;
+export const errText = (e: unknown) => String((e as any)?.message ?? e).replace(/^Error:\s*/, "");
 
-function clock(sec: number): string {
+export function clock(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
@@ -104,12 +106,22 @@ const busy = () => state.view === "running" || state.transferring;
 
 function render() {
   renderBar();
-  renderScreen();
+  if (state.tab === "voice") renderVoiceScreen();
+  else renderScreen();
   renderPanel();
   renderVersion();
 }
 
+// renderTab redraws after news about one tab, if that tab is the one shown.
+function renderTab(tab: "subs" | "voice") {
+  if (state.tab === tab) render();
+}
+
 function renderBar() {
+  $("engine").hidden = state.tab === "voice"; // the choice is about translation only
+  for (const b of $("tabs").querySelectorAll<HTMLButtonElement>("button")) {
+    b.setAttribute("aria-selected", String(b.dataset.tab === state.tab));
+  }
   for (const b of $("engine").querySelectorAll<HTMLButtonElement>("button")) {
     b.setAttribute("aria-checked", String(b.dataset.engine === state.settings.engine));
     b.disabled = busy();
@@ -117,7 +129,7 @@ function renderBar() {
 }
 
 // setSubtitle shows a Burmese line over a line in English, or in the video's language (lang).
-function setSubtitle(my: string, en: string, lang = "en") {
+export function setSubtitle(my: string, en: string, lang = "en") {
   $("sub-my").textContent = my;
   $("sub-en").textContent = en;
   $("sub-en").lang = lang;
@@ -185,6 +197,10 @@ function renderScreen() {
 }
 
 function renderPanel() {
+  if (state.tab === "voice") {
+    renderVoicePanel();
+    return;
+  }
   const html = {
     home: homePanel,
     chosen: homePanel,
@@ -378,7 +394,8 @@ function donePanel(): string {
   return `<h2>Subtitles are ready</h2>
     <ul class="list files">${file(d.burmeseSrt, "Burmese")}${file(d.sourceSrt, esc(language().short))}</ul>
     <p class="muted">${d.sentences} sentences, ${d.cues} subtitles. Took ${clock(d.elapsed)} for a ${clock(d.media)} video.</p>
-    <div class="actions"><button class="btn primary" data-act="home">Make subtitles for another video</button></div>`;
+    <div class="actions"><button class="btn primary" data-act="home">Make subtitles for another video</button>
+      <button class="btn" data-act="voice-from" data-path="${esc(d.burmeseSrt)}">Make a voice-over</button></div>`;
 }
 
 function failedPanel(): string {
@@ -471,6 +488,11 @@ async function saveSettings() {
 }
 
 async function act(el: HTMLElement) {
+  if (el.dataset.act!.startsWith("voice-")) {
+    if (el.dataset.act === "voice-from") state.tab = "voice";
+    await voiceAct(el);
+    return;
+  }
   switch (el.dataset.act) {
     case "choose": {
       const p = await Service.ChooseVideo();
@@ -537,10 +559,18 @@ document.addEventListener("click", (ev) => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
   if (el && !(el as HTMLButtonElement).disabled) {
     act(el).catch((e) => {
-      state.notice = { text: errText(e), bad: true };
+      if (state.tab === "voice") voice.notice = { text: errText(e), bad: true };
+      else state.notice = { text: errText(e), bad: true };
       render();
     });
   }
+});
+
+$("tabs").addEventListener("click", (ev) => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button[data-tab]");
+  if (!b || b.dataset.tab === state.tab) return;
+  state.tab = b.dataset.tab as "subs" | "voice";
+  render();
 });
 
 $("engine").addEventListener("click", async (ev) => {
@@ -558,6 +588,10 @@ $("engine").addEventListener("click", async (ev) => {
 
 Events.On(Ev.FilesDropped, (ev) => {
   const files = ev.data ?? [];
+  if (state.tab === "voice") {
+    voiceDrop(files);
+    return;
+  }
   if (!files.length || busy()) return;
   if (!ready()) {
     state.view = "home";
@@ -575,35 +609,41 @@ Events.On(Ev.FilesDropped, (ev) => {
 Events.On(Ev.ModelProgress, (ev) => {
   state.transferring = true;
   state.transfer = ev.data;
-  render();
+  renderTab("subs");
 });
 
 Events.On(Ev.JobProgress, (ev) => {
   if (state.view !== "running") return;
   state.progress = ev.data;
   if (state.jobNote.startsWith("Loading")) state.jobNote = ""; // the model is ready once work moves
-  render();
+  renderTab("subs");
 });
 
 Events.On(Ev.JobStatus, (ev) => {
   state.jobNote = ev.data;
-  if (state.view === "running") render();
+  if (state.view === "running") renderTab("subs");
 });
 
 Events.On(Ev.JobDone, (ev) => {
   state.done = ev.data;
   state.view = "done";
-  render();
+  renderTab("subs");
 });
 
 Events.On(Ev.JobFailed, (ev) => {
   state.failed = ev.data;
   state.view = "failed";
-  render();
+  renderTab("subs");
 });
 
 /* ---------- start ---------- */
 
+initVoice({
+  status: () => state.status,
+  settings: () => state.settings,
+  save: saveSettings,
+  render: () => renderTab("voice"),
+});
 render();
 refresh().then(async () => {
   if (state.settings.engine === "claude") await checkClaude();

@@ -91,6 +91,21 @@ main {
   gap: 18px;
 }
 
+/* Subtitles / Voice-over. */
+.tabs { display: flex; gap: 20px; flex: none; border-bottom: 1px solid var(--line); }
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 4px 0 8px;
+  margin-bottom: -1px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+[hidden] { display: none !important; }
+
 /* The screen. */
 .screen {
   position: relative;
@@ -169,7 +184,7 @@ body.file-drop-target-active .screen.accepts { box-shadow: 0 0 0 3px var(--sub);
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .screen .btn { border-color: rgb(255 255 255 / .3); color: #fff; padding: 8px 18px; }
 .screen .btn:hover { border-color: rgb(255 255 255 / .7); }
-.screen .btn.primary { background: #fff; border-color: #fff; color: var(--ink); }
+.screen .btn.primary { background: #fff; border-color: #fff; color: #1d2430; } /* the screen is dark in both themes */
 .screen .link { color: rgb(255 255 255 / .75); font-size: 12.5px; }
 .link { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
@@ -194,6 +209,22 @@ body.file-drop-target-active .screen.accepts { box-shadow: 0 0 0 3px var(--sub);
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .facts code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+
+/* The Google API key. */
+.key-form { display: flex; gap: 10px; flex-wrap: wrap; }
+.key-form input {
+  flex: 1;
+  min-width: 220px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.key { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 
 /* The app's version and the update check, at the bottom of the window. */
 .version { margin-top: auto; }

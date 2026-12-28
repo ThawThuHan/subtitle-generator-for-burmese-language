@@ -465,6 +465,25 @@ variety show), and judging the Burmese translation.
 The engine is now its own private repository, `github.com/ThawThuHan/thawburmesesub-engine`; this
 milestone's plan and checklist are kept there, in `docs/PLAN.md`.
 
+## M6 — Voice-over  ← started 2026-12-28
+
+A second tab in the app reads a Burmese SRT aloud with Google's text-to-speech and the user's own
+API key. Decided with the user: WAV audio only (no mixing into the video, no MP3), three voices
+with Charon as the default, and a key the user can change at any time.
+
+- [x] Engine `voice/`: subtitles of one sentence joined; about 10 sentences per request (the key
+  tested allows 10 requests a minute) and the recording cut at its pauses, chosen by length and by
+  how long each sentence should take; half as many sentences again when a cut looks wrong; long
+  sentences spoken rapidly, then up to 1.35 times as fast (WSOLA in Go: the bundled ffmpeg has no
+  tempo filter); each finished sentence cached
+- [x] App: Voice-over tab, key in Keychain / Credential Manager (go-keyring), "Make a voice-over"
+  after subtitles
+- [x] Checked with Google (2026-12-28): 121 sentences, 7:22 long, in 2:23; 20 sampled sentences
+  written down again by Gemini all matched their own subtitle
+- [ ] The user listens to a real film's voice-over
+- [ ] Tried on Windows
+- [x] Engine tagged v0.3.0, `go.mod` switched from the local folder to that tag
+
 ## Facts checked against sources (2026-12-16)
 
 | Item | PRD | Checked |

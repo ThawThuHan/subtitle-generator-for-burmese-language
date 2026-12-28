@@ -38,3 +38,23 @@ export const JobStatus = "job:status";
  */
 export const ModelProgress = "model:progress";
 
+/**
+ * Name of the custom event "voice:done".
+ */
+export const VoiceDone = "voice:done";
+
+/**
+ * Name of the custom event "voice:failed".
+ */
+export const VoiceFailed = "voice:failed";
+
+/**
+ * Name of the custom event "voice:progress".
+ */
+export const VoiceProgress = "voice:progress";
+
+/**
+ * Name of the custom event "voice:status".
+ */
+export const VoiceStatus = "voice:status";
+

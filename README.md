@@ -12,6 +12,8 @@ Drop a video (mp4, mkv, mov, webm or avi) on the app and choose its language: En
 and one in the video's language (`name.en.srt`, `name.zh.srt` or `name.ja.srt`). Any video
 player that reads SRT files can show them.
 
+It can also read Burmese subtitles aloud and save a voice-over (see [Voice-over](#voice-over)).
+
 ## Download
 
 Get the latest version from [Releases](https://github.com/ThawThuHan/subtitle-generator-for-burmese-language/releases).
@@ -94,6 +96,29 @@ In Chinese and Japanese videos, names are written by their sound in Burmese lett
 လီမင်). Online, Claude's name list keeps one spelling for each name. Offline there is no name
 list for these languages yet; Hy-MT3 writes each name by its sound itself.
 
+### Voice-over
+
+The **Voice-over** tab turns a Burmese subtitle file (`name.my.srt`) into an audio file,
+`name.my.wav`, next to it. Each sentence starts at its subtitle's time, so the file can be put at
+the start of the video in a video editor. The app does not mix it into the video.
+
+- **Google API key.** Google's text-to-speech (`gemini-3.8-flash-tts`) makes the voice, with your
+  own key. The app asks for it the first time, checks it with Google and keeps it in the Mac's
+  Keychain or Windows Credential Manager. You can change or remove it at any time.
+- **Voices.** Charon (the default), Kore and Puck.
+- **What leaves your computer.** The Burmese subtitle text only. With a free key, Google may use
+  it to improve its products.
+- **Cost.** Google charges your key by the length of the speech; see
+  [Google's prices](https://ai.google.dev/gemini-api/docs/pricing).
+- **Long sentences.** A sentence that doesn't fit its time is spoken rapidly and played up to 1.35
+  times as fast. If it is still too long, the next sentence starts a little late, so two never
+  sound at once.
+- **Time.** In our test, 121 sentences (7 minutes of speech) took 2½ minutes. Google limits how
+  many requests a key can make in a minute, so the app sends about ten sentences in each.
+
+Finished sentences are kept: a stopped voice-over continues where it stopped, and after an edit
+only the changed sentences are made again.
+
 ### Speech recognition: Fast or Accurate
 
 | | Fast (default) | Accurate |
@@ -124,8 +149,8 @@ installed.
 
 ## Where files are kept
 
-- **Subtitles:** next to the video.
-- **Models, job folders and settings:** `~/Library/Application Support/ThawBurmeseSub` on a
+- **Subtitles:** next to the video. **Voice-overs:** next to the subtitles.
+- **Models, job folders, voice-over sentences and settings:** `~/Library/Application Support/ThawBurmeseSub` on a
   Mac, `%LOCALAPPDATA%\ThawBurmeseSub` on Windows. Each job folder has a `job.log` that shows
   what happened. Version 0.5.0 and earlier, called Burmese Subtitle, used a `BurmeseSubtitle`
   folder; the app moves it to the new name the first time it opens, so nothing is downloaded
@@ -222,6 +247,7 @@ pipeline/   runs the steps, progress, the job-folder cache
 engine/     shared by the app and the command line: checks models and tools, runs a video
 models/     the model list (models.json), downloads with resume and SHA-256 check
 srt/        SRT files
+voice/      Burmese subtitles → voice-over, with Google's text-to-speech
 ```
 
 ## License

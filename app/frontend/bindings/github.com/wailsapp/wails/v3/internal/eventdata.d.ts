@@ -18,6 +18,10 @@ declare module "@wailsio/runtime" {
             "job:progress": main$0.JobProgress;
             "job:status": string;
             "model:progress": main$0.Transfer;
+            "voice:done": main$0.VoiceDone;
+            "voice:failed": main$0.VoiceFailed;
+            "voice:progress": main$0.VoiceProgress;
+            "voice:status": string;
         }
     }
 }

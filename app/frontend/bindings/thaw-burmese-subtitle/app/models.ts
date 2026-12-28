@@ -126,6 +126,18 @@ export interface JobProgress {
 }
 
 /**
+ * KeyInfo says whether a Google API key is saved.
+ */
+export interface KeyInfo {
+    "saved": boolean;
+
+    /**
+     * the key's last four letters
+     */
+    "hint": string;
+}
+
+/**
  * LanguageInfo is a language a video can be in.
  */
 export interface LanguageInfo {
@@ -202,6 +214,11 @@ export interface Settings {
      * offline only: "spoken" or "written"
      */
     "style": string;
+
+    /**
+     * who reads the voice-over: a name in voice.Voices
+     */
+    "voice": string;
 }
 
 /**
@@ -210,12 +227,13 @@ export interface Settings {
 export interface Status {
     "settings": Settings;
     "languages": LanguageInfo[] | null;
+    "voices": VoiceInfo[] | null;
     "models": ModelInfo[] | null;
     "tools": ToolInfo[] | null;
     "modelsDir": string;
 
     /**
-     * "", "download" or "job"
+     * "", "download", "job" or "voice"
      */
     "busy": string;
 }
@@ -271,4 +289,69 @@ export interface UpdateInfo {
      * Latest is newer than Current
      */
     "newer": boolean;
+}
+
+/**
+ * VoiceDone is sent when the voice-over is written.
+ */
+export interface VoiceDone {
+    "path": string;
+    "sentences": number;
+
+    /**
+     * times of the sentences Google gave no speech for
+     */
+    "skipped": string[] | null;
+
+    /**
+     * seconds
+     */
+    "length": number;
+
+    /**
+     * the most a sentence starts after its subtitle, seconds
+     */
+    "late": number;
+
+    /**
+     * seconds
+     */
+    "elapsed": number;
+}
+
+/**
+ * VoiceFailed is sent when a voice-over could not be finished.
+ */
+export interface VoiceFailed {
+    "message": string;
+
+    /**
+     * Google doesn't accept the key: ask for another
+     */
+    "badKey": boolean;
+    "cancelled": boolean;
+}
+
+/**
+ * VoiceInfo is a voice to choose from.
+ */
+export interface VoiceInfo {
+    "name": string;
+    "note": string;
+}
+
+/**
+ * VoiceProgress is sent while a voice-over is being made.
+ */
+export interface VoiceProgress {
+    /**
+     * sentences
+     */
+    "done": number;
+    "total": number;
+
+    /**
+     * seconds
+     */
+    "elapsed": number;
 }

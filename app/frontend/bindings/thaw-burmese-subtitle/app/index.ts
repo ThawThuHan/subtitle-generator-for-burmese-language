@@ -11,11 +11,16 @@ export type {
     JobDone,
     JobFailed,
     JobProgress,
+    KeyInfo,
     LanguageInfo,
     ModelInfo,
     Settings,
     Status,
     ToolInfo,
     Transfer,
-    UpdateInfo
+    UpdateInfo,
+    VoiceDone,
+    VoiceFailed,
+    VoiceInfo,
+    VoiceProgress
 } from "./models.js";

@@ -18,6 +18,7 @@ import (
 	"github.com/ThawThuHan/thawburmesesub-engine/models"
 	"github.com/ThawThuHan/thawburmesesub-engine/pipeline"
 	"github.com/ThawThuHan/thawburmesesub-engine/translate"
+	"github.com/ThawThuHan/thawburmesesub-engine/voice"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"thaw-burmese-subtitle/internal/appdirs"
@@ -52,6 +53,7 @@ type Settings struct {
 	Lang   string `json:"lang"`   // the video's language: a code in engine.Languages
 	ASR    string `json:"asr"`    // speech recognition model id
 	Style  string `json:"style"`  // offline only: "spoken" or "written"
+	Voice  string `json:"voice"`  // who reads the voice-over: a name in voice.Voices
 }
 
 // LanguageInfo is a language a video can be in.
@@ -91,10 +93,11 @@ type ToolInfo struct {
 type Status struct {
 	Settings  Settings       `json:"settings"`
 	Languages []LanguageInfo `json:"languages"`
+	Voices    []VoiceInfo    `json:"voices"`
 	Models    []ModelInfo    `json:"models"`
 	Tools     []ToolInfo     `json:"tools"`
 	ModelsDir string         `json:"modelsDir"`
-	Busy      string         `json:"busy"` // "", "download" or "job"
+	Busy      string         `json:"busy"` // "", "download", "job" or "voice"
 }
 
 // ClaudeInfo says whether online translation can be used, and what was checked: the claude
@@ -162,7 +165,7 @@ type JobFailed struct {
 	Cancelled bool   `json:"cancelled"`
 }
 
-// Service is what the page calls. Only one long task (a download or a video) runs at a time;
+// Service is what the page calls. Only one long task (a download, a video or a voice-over) runs at a time;
 // Cancel stops it.
 type Service struct {
 	eng       *engine.Engine
@@ -223,7 +226,7 @@ func (s *Service) begin(kind string) (context.Context, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.busy != "" {
-		return nil, nil, fmt.Errorf("please wait: a %s is still running", map[string]string{"download": "model download", "job": "video"}[s.busy])
+		return nil, nil, fmt.Errorf("please wait: a %s is still running", map[string]string{"download": "model download", "job": "video", "voice": "voice-over"}[s.busy])
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	idle := make(chan struct{})
@@ -249,7 +252,7 @@ func (s *Service) Cancel() {
 // Status reports models, programs and saved settings.
 func (s *Service) Status() Status {
 	<-s.pathReady
-	st := Status{Settings: s.loadSettings(), ModelsDir: s.modelsDir}
+	st := Status{Settings: s.loadSettings(), Voices: voiceInfos(), ModelsDir: s.modelsDir}
 	for _, l := range engine.Languages {
 		short, _, _ := strings.Cut(l.Name, " (")
 		st.Languages = append(st.Languages, LanguageInfo{Code: l.Code, Name: l.Name, Short: short})
@@ -399,6 +402,9 @@ func (s *Service) normalize(st Settings) Settings {
 	}
 	if st.Style != translate.StyleWritten {
 		st.Style = translate.StyleSpoken
+	}
+	if !slices.ContainsFunc(voice.Voices, func(v voice.Voice) bool { return v.Name == st.Voice }) {
+		st.Voice = voice.Voices[0].Name
 	}
 	return st
 }
